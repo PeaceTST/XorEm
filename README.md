@@ -5,4 +5,4 @@ XorEm is a small tool for quickly encrypting and decrypting files with a passwor
 ## Source
 [Purebasic](https://www.purebasic.com/) v6.30+ (x86-64)
 
-Enjoy.
+Peace^TST
