@@ -1,12 +1,12 @@
 ﻿; *************************************
-; XorEm v1.02
-; 08-04-2026 / PB v6.30
+; XorEm v1.03
+; 03-05-2026 / PB v6.30
 ; Peace^Testaware
 ; *************************************
 
 EnableExplicit
 
-#ID_VER$	=	"1.02"
+#ID_VER$	=	"1.03"
 
 UseSHA3Fingerprint()
 UseCRC32Fingerprint()
@@ -94,15 +94,14 @@ Structure	RS_XorEm
 EndStructure
 Global	RS_XorEm.RS_XorEm
 
-IncludePath	"..\Global\Include\Modules\"	; adapt path
-;IncludePath	"Include\Modules\"
+;IncludePath	"..\Global\Include\Modules\"	; adapt path
+IncludePath	"Include\Modules\"
 
 XIncludeFile	"Tools_Module.pbi"
 XIncludeFile	"MemoryFont_Module.pbi"
 XIncludeFile	"RTF_Module.pbi"
 XIncludeFile	"GDIP_Module.pbi"
 XIncludeFile	"XorCrypt_Module.pbi"
-;IncludeFile	"XorCrypt_Types.pbi"
 
 Procedure	SizeWindowHandler()
 
@@ -497,7 +496,7 @@ Procedure	File_View(File$)
 
 				iGadget	=	EventGadget()
 
-				If	iGadget	<>	gB
+				If	iGadget	<>	gB	And	GadgetType(iGadget)	<>	#PB_GadgetType_String
 
 					For	i	=	#Gadget_Start	To	#Gadget_End
 						If	IsGadget(i)	And	i	<>	iGadget
@@ -553,7 +552,8 @@ Procedure	XorEm_About()
 	                   "|"	+ MemoryFont::#ID_NAME$	+
 	                   "|"	+ RTF::#ID_NAME$			+
 	                   "|"	+ GDIP::#ID_NAME$			+
-	                   "||Freeware & Opensource",
+	                   "||Freeware & Opensource"		+
+	                   "|https://codeberg.org/Testaware/XorEm.git",
 	                   "Back", 112)
 EndProcedure
 Procedure	XorEm_Free()
@@ -887,27 +887,31 @@ Repeat
 				\iTotalSize	=	#Null
 
 				File$	=	OpenFileRequester("En-/Decrypt files", t$, "All files|*.*|XOR - Encrypted|*.xor", 0, #PB_Requester_MultiSelection)
-				
-				If	File$	:	t$	=	File$	:	EndIf
 
-				While	File$
-					AddElement(\RS_Entry())
-					\RS_Entry()\File$	=	File$
-					\RS_Entry()\iSize	=	FileSize(File$)
-					\iTotalSize	+	\RS_Entry()\iSize
-					File$	=	NextSelectedFileName()
-				Wend
+				If	File$
 
-				If	ListSize(\RS_Entry())	>	1
-					XorEm_Multi()
-				ElseIf	ListSize(\RS_Entry())	=	1
-					XorEm_Single(\RS_Entry()\File$)
+					t$	=	File$
+
+					While	File$
+						AddElement(\RS_Entry())
+						\RS_Entry()\File$	=	File$
+						\RS_Entry()\iSize	=	FileSize(File$)
+						\iTotalSize	+	\RS_Entry()\iSize
+						File$	=	NextSelectedFileName()
+					Wend
+
+					If	ListSize(\RS_Entry())	>	1
+						XorEm_Multi()
+					ElseIf	ListSize(\RS_Entry())	=	1
+						XorEm_Single(\RS_Entry()\File$)
+					EndIf
+
+					\IsAbort	=	#False
+					ClearList(\RS_Entry())
+
+					XorEm_Free()
+
 				EndIf
-
-				\IsAbort	=	#False
-				ClearList(\RS_Entry())
-
-				XorEm_Free()
 
 			EndWith
 
@@ -931,6 +935,7 @@ EndDataSection
 ; Optimizer
 ; EnableThread
 ; EnableXP
+; DllProtection
 ; SharedUCRT
 ; UseIcon = Include\Project.ico
 ; Executable = XorEm.exe
