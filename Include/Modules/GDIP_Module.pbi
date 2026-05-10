@@ -46,25 +46,25 @@ DeclareModule	GDIP
 
 	Import	"gdiplus.lib"	; Purebasic/Libs/
 		CompilerIf	#PB_Compiler_64Bit
-			GdipCreateBitmapFromStream(stream , *img)					As	"GdipCreateBitmapFromStream"
-			GdipCreateFromHDC(*hdc, *gfx)									As	"GdipCreateFromHDC"
-			GdipDeleteGraphics(*gfx)										As	"GdipDeleteGraphics"
-			GdipDisposeImage(*img)											As	"GdipDisposeImage"
-			GdipDrawImageRectI(*gfx, *img, x, y, Width, Height)	As	"GdipDrawImageRectI"
-			GdipGetImageHeight(*img, *Height)							As	"GdipGetImageHeight"
-			GdipGetImageWidth(*img, *Width)								As	"GdipGetImageWidth"
-			GdiplusShutdown(*token)											As	"GdiplusShutdown"
-			GdiplusStartup(*token, *input, Mode)						As	"GdiplusStartup"
+			GdipCreateBitmapFromStream(stream , *bitmap)	As	"GdipCreateBitmapFromStream"
+			GdipCreateFromHDC(*hdc, *graphics)				As	"GdipCreateFromHDC"
+			GdipDeleteGraphics(*graphics)						As	"GdipDeleteGraphics"
+			GdipDisposeImage(*bitmap)							As	"GdipDisposeImage"
+			GdipDrawImageRectI(*graphics, *bitmap, x, y, Width, Height)	As	"GdipDrawImageRectI"
+			GdipGetImageHeight(*bitmap, *Height)			As	"GdipGetImageHeight"
+			GdipGetImageWidth(*bitmap, *Width)				As	"GdipGetImageWidth"
+			GdiplusShutdown(*token)								As	"GdiplusShutdown"
+			GdiplusStartup(*token, *input, Mode)			As	"GdiplusStartup"
 		CompilerElse
-			GdipCreateBitmapFromStream(stream , *img)					As	"_GdipCreateBitmapFromStream@8"
-			GdipCreateFromHDC(*hdc, *gfx)									As	"_GdipCreateFromHDC@8"
-			GdipDeleteGraphics(*gfx)										As	"_GdipDeleteGraphics@4"
-			GdipDisposeImage(*img)											As	"_GdipDisposeImage@4"
-			GdipDrawImageRectI(*gfx, *img, x, y, Width, Height)	As	"_GdipDrawImageRectI@24"
-			GdipGetImageHeight(*img, *Height)							As	"_GdipGetImageHeight@8"
-			GdipGetImageWidth(*img, *Width)								As	"_GdipGetImageWidth@8"
-			GdiplusShutdown(*token)											As	"_GdiplusShutdown@4"
-			GdiplusStartup(*token, *input, Mode)						As	"_GdiplusStartup@12"
+			GdipCreateBitmapFromStream(stream , *bitmap)	As	"_GdipCreateBitmapFromStream@8"
+			GdipCreateFromHDC(*hdc, *graphics)				As	"_GdipCreateFromHDC@8"
+			GdipDeleteGraphics(*graphics)						As	"_GdipDeleteGraphics@4"
+			GdipDisposeImage(*bitmap)							As	"_GdipDisposeImage@4"
+			GdipDrawImageRectI(*graphics, *bitmap, x, y, Width, Height)	As	"_GdipDrawImageRectI@24"
+			GdipGetImageHeight(*bitmap, *Height)			As	"_GdipGetImageHeight@8"
+			GdipGetImageWidth(*bitmap, *Width)				As	"_GdipGetImageWidth@8"
+			GdiplusShutdown(*token)								As	"_GdiplusShutdown@4"
+			GdiplusStartup(*token, *input, Mode)			As	"_GdiplusStartup@12"
 		CompilerEndIf
 	EndImport
 
@@ -75,13 +75,13 @@ EndDeclareModule
 Module	GDIP
 	Procedure	Catch(Image, *Memory.Union, Length.q, Flags=0)
 
-		Protected	*token, *img, *gfx, *hDC, ID, w, h
+		Protected	*token, *bitmap, *graphics, *hDC, ID, w, h
 		Protected	input.GdiplusStartupInput, Stream.StreamObject
 
 		If	Length	>	*Memory	:	Length	-	*Memory	:	EndIf
 
 		If	Flags	; <> 0?
-			Flags	=	#PB_Image_TransparentBlack
+			Flags	=	#PB_Image_TransparentBlack	; PB v6.30+
 		Else
 			Flags	=	#PB_Image_Transparent	; default
 		EndIf
@@ -89,56 +89,55 @@ Module	GDIP
 		input\GdiPlusVersion	=	1
 
 		GdiplusStartup(@*token, @input, #Null)
+		If *token	=	0	:	ProcedureReturn	#Null	:	EndIf	; Error?
 
-		If *token
+		Stream\block	=	GlobalAlloc_(#GHND, Length)
+		If	Stream\block	=	0	; Error?
+			GdiplusShutdown(*token)
+			ProcedureReturn	#Null
+		EndIf
 
-			Stream\block	=	GlobalAlloc_(#GHND, Length)
-			Stream\bits		=	GlobalLock_(Stream\block)
+		Stream\bits	=	GlobalLock_(Stream\block)
+		MoveMemory(*Memory, Stream\bits, Length)
 
-			MoveMemory(*Memory, Stream\bits, Length)
+		If CreateStreamOnHGlobal_(Stream\bits, 0, @Stream\stream)	=	#S_OK
+			If	GdipCreateBitmapFromStream(Stream\stream , @*bitmap)	=	#Null
 
-			If CreateStreamOnHGlobal_(Stream\bits, 0, @Stream\stream)	=	#S_OK
+				GdipGetImageWidth(*bitmap,  @w)
+				GdipGetImageHeight(*bitmap, @h)
 
-				GdipCreateBitmapFromStream(Stream\stream , @*img)
+				ID	=	CreateImage(Image, w, h, 32, Flags)
 
-				If *img
+				If	ID
 
-					GdipGetImageWidth(*img,  @w)
-					GdipGetImageHeight(*img, @h)
+					If	Image	<>	#PB_Any	:	ID	=	Image	:	EndIf
 
-					ID	=	CreateImage(Image, w, h, 32, Flags)
-
-					If	ID
-
-						If	Image	<>	#PB_Any	:	ID	=	Image	:	EndIf
-
-						*hDC	=	StartDrawing(ImageOutput(ID))
-						GdipCreateFromHDC(*hDC, @*gfx)
-						GdipDrawImageRectI(*gfx, *img, 0, 0, OutputWidth(), OutputHeight())
-						StopDrawing()
-
-						GdipDeleteGraphics(*gfx)
-
+					*hDC	=	StartDrawing(ImageOutput(ID))
+					If	GdipCreateFromHDC(*hDC, @*graphics)	=	#Null
+						GdipDrawImageRectI(*graphics, *bitmap, 0, 0, OutputWidth(), OutputHeight())
+						GdipDeleteGraphics(*graphics)
 					EndIf
-
-					GdipDisposeImage(*img)
+					StopDrawing()
 
 				EndIf
+
+				GdipDisposeImage(*bitmap)
 
 			EndIf
 
 			Stream\stream\Release()
-			GlobalUnlock_(Stream\bits)
-			GlobalFree_(Stream\block)
-
-			GdiplusShutdown(*token)
-
-			ProcedureReturn	ID
 
 		EndIf
+
+		GlobalUnlock_(Stream\bits)
+		GlobalFree_(Stream\block)
+
+		GdiplusShutdown(*token)
+
+		ProcedureReturn	ID
 
 	EndProcedure
 EndModule
 ; IDE Options = PureBasic 6.30 (Windows - x86)
-; Folding = Ao
+; Folding = Bo
 ; CompileSourceDirectory
