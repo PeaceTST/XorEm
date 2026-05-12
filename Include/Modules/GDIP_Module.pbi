@@ -88,8 +88,9 @@ Module	GDIP
 
 		input\GdiPlusVersion	=	1
 
-		GdiplusStartup(@*token, @input, #Null)
-		If *token	=	0	:	ProcedureReturn	#Null	:	EndIf	; Error?
+		If	GdiplusStartup(@*token, @input, #Null)	<>	#Null	; Error?
+			ProcedureReturn	#Null
+		EndIf
 
 		Stream\block	=	GlobalAlloc_(#GHND, Length)
 		If	Stream\block	=	0	; Error?

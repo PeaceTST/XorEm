@@ -48,6 +48,30 @@ EndDeclareModule
 
 Module	Tools
 	
+	Procedure	Gadget(Gadget, x, y, Width, Height, Text$, Flags=0)
+		
+		*hG	=	EditorGadget(Gadget, x, y, Width, Height, Flags)
+		
+		If	Gadget	=	#PB_Any
+			Gadget	=	*hG
+			*hG		=	GadgetID(Gadget)
+		EndIf
+		
+		;DisableGadget(Gadget, 1)
+		
+		;SetWindowTheme_(*hG, @"", @"")
+		SetWindowLongPtr_(*hG, #GWL_EXSTYLE, 0)
+		;SendMessage_(*hG, #EM_SHOWSCROLLBAR, #SB_HORZ, #False)
+		;SendMessage_(*hG, #EM_SHOWSCROLLBAR, #SB_VERT, #False)
+		SetWindowPos_(*hG, 0, 0, 0, 0, 0, #SWP_NOMOVE | #SWP_NOSIZE | #SWP_FRAMECHANGED)
+
+		SendMessage_(*hG, #EM_SETTEXTMODE, #TM_RICHTEXT, 0)
+		SetGadgetText(Gadget, Text$)
+		
+		ProcedureReturn	Gadget
+		
+	EndProcedure
+	
 	Procedure.f	MinF(Min.f, Value.f)
 		If	Value	>	Min
 			ProcedureReturn	Min
@@ -416,7 +440,7 @@ Module	Tools
 		ProcedureReturn	iRetVal
 
 	EndProcedure
-
+	
 	Procedure	Browse(File$)
 		
 		; Return:	0 = Error
@@ -449,6 +473,7 @@ Module	Tools
 
 EndModule
 ; IDE Options = PureBasic 6.30 (Windows - x86)
-; Folding = CAw
+; CursorPosition = 327
+; Folding = GAg
 ; SharedUCRT
 ; CompileSourceDirectory
