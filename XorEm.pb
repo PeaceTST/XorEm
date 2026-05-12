@@ -1,12 +1,12 @@
 ﻿; *************************************
-; XorEm v1.03
-; 03-05-2026 / PB v6.30
+; XorEm v1.04
+; 11-05-2026 / PB v6.30
 ; Peace^Testaware
 ; *************************************
 
 EnableExplicit
 
-#ID_VER$	=	"1.03"
+#ID_VER$	=	"1.04"
 
 UseSHA3Fingerprint()
 UseCRC32Fingerprint()
@@ -98,9 +98,10 @@ Global	RS_XorEm.RS_XorEm
 IncludePath	"Include\Modules\"
 
 XIncludeFile	"Tools_Module.pbi"
-XIncludeFile	"MemoryFont_Module.pbi"
+XIncludeFile	"Font_Module.pbi"
 XIncludeFile	"RTF_Module.pbi"
 XIncludeFile	"GDIP_Module.pbi"
+XIncludeFile	"IFF_Module.pbi"
 XIncludeFile	"XorCrypt_Module.pbi"
 
 Procedure	SizeWindowHandler()
@@ -199,7 +200,7 @@ Procedure	File_PIC()
 
 	Protected	w, h
 
-	If	IsGadget(#G_PicArea)
+	If	IsGadget(#G_PicArea)	And	IsGadget(#G_PicShow)
 		HideGadget(#G_PicArea, 0)
 		HideGadget(#G_PicShow, 0)
 		ProcedureReturn
@@ -209,7 +210,15 @@ Procedure	File_PIC()
 
 	With	RS_XorEm
 
+		If	\iImage	And	IsImage(\iImage)	:	FreeImage(\iImage)	:	EndIf
+
+		; GDIP Image
 		\iImage	=	GDIP::Catch(#PB_Any, XorCrypt::RS_XorCrypt\Memory, XorCrypt::RS_XorCrypt\Length, 1)
+
+		; IFF Image?
+		If	\iImage	<=	#Null	; Error GDIP?
+			\iImage	=	IFF::Catch(#PB_Any, XorCrypt::RS_XorCrypt\Memory, XorCrypt::RS_XorCrypt\Length)
+		EndIf
 
 		If	\iImage
 			w	=	ImageWidth(\iImage)
@@ -224,6 +233,8 @@ Procedure	File_PIC()
 
 		SetWindowLongPtr_(GadgetID(#G_PicArea), #GWL_EXSTYLE, GetWindowLongPtr_(GadgetID(#G_PicArea), #GWL_EXSTYLE) & (~#WS_EX_CLIENTEDGE))
 		SetWindowPos_(GadgetID(#G_PicArea), 0, 0, 0, 0, 0, #SWP_SHOWWINDOW | #SWP_NOZORDER | #SWP_NOSIZE | #SWP_NOMOVE | #SWP_FRAMECHANGED)
+
+		ProcedureReturn	\iImage
 
 	EndWith
 
@@ -252,9 +263,9 @@ Procedure	File_HEX()
 	*hG	=	GadgetID(#G_HexText)
 	While	WindowEvent()	:	Wend	:	Delay(8)
 
-	If	MemoryFont::Is(#MEMFONT_TEXT)
-		SendMessage_(GadgetID(#G_HexHead), #WM_SETFONT, MemoryFont::ID(), 1)	; Header
-		SendMessage_(*hG, #WM_SETFONT, MemoryFont::ID(), 1)	; Text (Editor)
+	If	Font::Is(#MEMFONT_TEXT)
+		SendMessage_(GadgetID(#G_HexHead), #WM_SETFONT, Font::ID(), 1)	; Header
+		SendMessage_(*hG, #WM_SETFONT, Font::ID(), 1)	; Text (Editor)
 	EndIf
 
 	t$	=	StrF(100.0 / XorCrypt::RS_XorCrypt\Length * Tools::Min(#BUFFER_SIZE, XorCrypt::RS_XorCrypt\Length), 2)
@@ -350,8 +361,8 @@ Procedure	File_RTF()
 
  	Else
 
- 		If	MemoryFont::Is(#MEMFONT_TEXT)
- 			SendMessage_(GadgetID(#G_RtfText), #WM_SETFONT, MemoryFont::ID(), 1)	; Text only
+ 		If	Font::Is(#MEMFONT_TEXT)
+ 			SendMessage_(GadgetID(#G_RtfText), #WM_SETFONT, Font::ID(), 1)	; Text only
  		EndIf
 
  		x	=	12
@@ -364,7 +375,7 @@ Procedure	File_RTF()
  	EndIf
 
  EndProcedure
- Procedure	File_UNI()
+Procedure	File_UNI()
 
 	Protected	st.SETTEXTEX
 
@@ -404,43 +415,39 @@ Procedure	File_View(File$)
 	Protected	i, x, y, t$, bh, bw
 	Protected	iRetVal, iGadget, iFlags, iLength.q
 
-	Static	gB, w, h
+	Static	iGadSet, w, h
 
 	t$	=	"Save;Cancel"	:	Tools::GetTextSize(t$)
 	bw	=	Tools::TextSizeWidth()	+	12	:	If	bw	<	Tools::#B_W	:	bw	=	Tools::#B_W	:	EndIf
 	bh	=	Tools::TextSizeHeight()	+	8	:	If	bh	<	Tools::#B_H	:	bh	=	Tools::#B_H	:	EndIf
 
-	With	RS_XorEm
+	If	w	<=	0	Or	h	<=	0
+		w	=	#W_W
+		h	=	#W_H
+	EndIf
 
-		If	w	<=	0	Or	h	<=	0
-			w	=	#W_W
-			h	=	#W_H
-		EndIf
+	iFlags	=	#PB_Window_SystemMenu|#PB_Window_Invisible|#PB_Window_SizeGadget|#PB_Window_MaximizeGadget|#PB_Window_MinimizeGadget
 
-		iFlags	=	#PB_Window_SystemMenu|#PB_Window_Invisible|#PB_Window_SizeGadget|#PB_Window_MaximizeGadget|#PB_Window_MinimizeGadget
+	; *** Restore request-position ***
+	If	Tools::RS_WPOS\cx	<=	0	Or	Tools::RS_WPOS\cy	<=	0
+		iFlags	|	#PB_Window_ScreenCentered
+	Else
+		x	=	Tools::RS_WPOS\cx	-	w	/	2
+		y	=	Tools::RS_WPOS\cy	-	h	/	2
+	EndIf
 
-		; *** Restore request-position ***
-		If	Tools::RS_WPOS\cx	<=	0	Or	Tools::RS_WPOS\cy	<=	0
-			iFlags	|	#PB_Window_ScreenCentered
-		Else
-			x	=	Tools::RS_WPOS\cx	-	w	/	2
-			y	=	Tools::RS_WPOS\cy	-	h	/	2
-		EndIf
-
-		OpenWindow(#W_ID, x, y, w, h, File$ + " - " + Tools::StrSize(XorCrypt::RS_XorCrypt\Length), iFlags)
-		WindowBounds(#W_ID, #W_W, #W_H, #PB_Ignore, #PB_Ignore)
-
-	EndWith
+	OpenWindow(#W_ID, x, y, w, h, File$ + " - " + Tools::StrSize(XorCrypt::RS_XorCrypt\Length), iFlags)
+	WindowBounds(#W_ID, #W_W, #W_H, #PB_Ignore, #PB_Ignore)
 
 	StringGadget(#G_Text, 4, 4, WindowWidth(#W_ID)-8, WindowHeight(#W_ID)-(4 + bh + 16), #Null$, #PB_String_BorderLess|#ES_READONLY|#ES_MULTILINE|#ES_AUTOVSCROLL|#WS_VSCROLL|#WS_HSCROLL)
 	SetGadgetColor(#G_Text, #PB_Gadget_BackColor, #White)
 	SetGadgetColor(#G_Text, #PB_Gadget_FrontColor,#Black)
 
-	If	MemoryFont::Is(#MEMFONT_TEXT)	=	0
-		MemoryFont::Init(#MEMFONT_TEXT, PeekS(?e_mon), ?l_mon, ?e_mon, 8)
+	If	Font::Is(#MEMFONT_TEXT)	=	0
+		Font::Init(#MEMFONT_TEXT, PeekS(?e_mon), ?l_mon, ?e_mon, 8)
 	EndIf
-	If	MemoryFont::Is(#MEMFONT_TEXT)
-		SendMessage_(GadgetID(#G_Text), #WM_SETFONT, MemoryFont::ID(), 1)	; Text
+	If	Font::Is(#MEMFONT_TEXT)
+		SendMessage_(GadgetID(#G_Text), #WM_SETFONT, Font::ID(), 1)	; Text
 	EndIf
 
 	x	=	12	:	SendMessage_(GadgetID(#G_Text), #EM_SETTABSTOPS, 1, @x)
@@ -458,7 +465,7 @@ Procedure	File_View(File$)
 	t$	=	"RTF "		:	Tools::GetTextSize(t$)	:	OptionGadget(#G_IsRTF, x, y, Tools::TextSizeWidth() + 20, bh, t$)	:	x	+	GadgetWidth(#G_IsRTF)
 	t$	=	"HTM "		:	Tools::GetTextSize(t$)	:	OptionGadget(#G_IsHTM, x, y, Tools::TextSizeWidth() + 20, bh, t$)	:	x	+	GadgetWidth(#G_IsHTM)
 	t$	=	"HEX "		:	Tools::GetTextSize(t$)	:	OptionGadget(#G_IsHEX, x, y, Tools::TextSizeWidth() + 20, bh, t$)	:	x	+	GadgetWidth(#G_IsHEX)
-	t$	=	"Image "		:	Tools::GetTextSize(t$)	:	OptionGadget(#G_IsPIC, x, y, Tools::TextSizeWidth() + 20, bh, t$)	;:	x	+	GadgetWidth(#G_IsHEX)
+	t$	=	"Picture "	:	Tools::GetTextSize(t$)	:	OptionGadget(#G_IsPIC, x, y, Tools::TextSizeWidth() + 20, bh, t$)	;:	x	+	GadgetWidth(#G_IsHEX)
 
 	For	i	=	#Gadget_Start	To	#Gadget_End
 		If	IsGadget(i)
@@ -468,7 +475,7 @@ Procedure	File_View(File$)
 		EndIf
 	Next
 
-	Select	gB
+	Select	iGadSet
 		Case	#G_IsUNI	:	File_UNI()
 		Case	#G_IsRTF	:	File_RTF()
 		Case	#G_IsHTM	:	File_HTM()
@@ -478,12 +485,12 @@ Procedure	File_View(File$)
 			HideGadget(#G_Text, 0)
 			SetGadgetText(#G_Text, PeekS(XorCrypt::RS_XorCrypt\Memory, -1, #PB_Ascii))
 		Default
-			gB	=	#G_IsUT8
+			iGadSet	=	#G_IsUT8
 			HideGadget(#G_Text, 0)
 			SetGadgetText(#G_Text, PeekS(XorCrypt::RS_XorCrypt\Memory, -1, #PB_UTF8))
 	EndSelect
 
-	SetGadgetState(gB, 1)
+	SetGadgetState(iGadSet, 1)
 
 	ShowWindow_(WindowID(#W_ID), #SW_NORMAL)
 	SetForegroundWindow_(WindowID(#W_ID))
@@ -496,7 +503,7 @@ Procedure	File_View(File$)
 
 				iGadget	=	EventGadget()
 
-				If	iGadget	<>	gB	And	GadgetType(iGadget)	<>	#PB_GadgetType_String
+				If	iGadget	<>	iGadSet	And	GadgetType(iGadget)	<>	#PB_GadgetType_String	And	GadgetType(iGadget)	<>	#PB_GadgetType_Image
 
 					For	i	=	#Gadget_Start	To	#Gadget_End
 						If	IsGadget(i)	And	i	<>	iGadget
@@ -507,25 +514,24 @@ Procedure	File_View(File$)
 					Next
 
 					Select	iGadget
-						Case	#G_IsASC	:	gB	=	#G_IsASC	:	HideGadget(#G_Text, 0)	:	SetGadgetText(#G_Text, PeekS(XorCrypt::RS_XorCrypt\Memory, -1, #PB_Ascii))
-						Case	#G_IsUT8	:	gB	=	#G_IsUT8	:	HideGadget(#G_Text, 0)	:	SetGadgetText(#G_Text, PeekS(XorCrypt::RS_XorCrypt\Memory, -1, #PB_UTF8))
-						Case	#G_IsUNI	:	gB	=	#G_IsUNI	:	File_UNI()
-						Case	#G_IsRTF	:	gB	=	#G_IsRTF	:	File_RTF()
-						Case	#G_IsHTM	:	gB	=	#G_IsHTM	:	File_HTM()
-						Case	#G_IsHEX	:	gB	=	#G_IsHEX	:	File_HEX()
-						Case	#G_IsPIC	:	gB	=	#G_IsPIC	:	File_PIC()
+						Case	#G_IsASC	:	iGadSet	=	#G_IsASC	:	HideGadget(#G_Text, 0)	:	SetGadgetText(#G_Text, PeekS(XorCrypt::RS_XorCrypt\Memory, -1, #PB_Ascii))
+						Case	#G_IsUT8	:	iGadSet	=	#G_IsUT8	:	HideGadget(#G_Text, 0)	:	SetGadgetText(#G_Text, PeekS(XorCrypt::RS_XorCrypt\Memory, -1, #PB_UTF8))
+						Case	#G_IsUNI	:	iGadSet	=	#G_IsUNI	:	File_UNI()
+						Case	#G_IsRTF	:	iGadSet	=	#G_IsRTF	:	File_RTF()
+						Case	#G_IsHTM	:	iGadSet	=	#G_IsHTM	:	File_HTM()
+						Case	#G_IsHEX	:	iGadSet	=	#G_IsHEX	:	File_HEX()
+						Case	#G_IsPIC	:	iGadSet	=	#G_IsPIC	:	File_PIC()
 						Case	#G_Abort	:	Break
 						Case	#G_Save	:	iRetVal	=	#True	:	Break	; Save?
 					EndSelect
 
-					Delay(100)
-
 				EndIf
+
+			Case	#PB_Event_SizeWindow
+				SizeWindowHandler()
 
 			Case	#PB_Event_CloseWindow
 				Break
-			Case	#PB_Event_SizeWindow
-				SizeWindowHandler()
 
 		EndSelect
 	ForEver
@@ -542,17 +548,18 @@ EndProcedure
 Procedure	XorEm_About()
 	Tools::InfoRequest("XorEm - About",
 	                   "XorEm v" + #ID_VER$	+	" ("	+	#ID_XOS$	+	")"	+
-	                   "|File en-/decryption with a custum xor-cryption"		+
+	                   "|File en-/decryption with a custum xor-crypt-engine"		+
 	                   "||Peace^TST"	+
 	                   "|Coded in PureBasic v" + StrF(#PB_Compiler_Version/100, 2)	+	" ["	+	#ID_COMPILER$	+	"]"	+
 	                   FormatDate("|Compiled %dd.%mm.%yyyy %hh:%ii:%ss", #PB_Compiler_Date)	+
-	                   "||Modules:"	+
-	                   "|"	+ XorCrypt::#ID_NAME$	+
-	                   "|"	+ Tools::#ID_NAME$		+
-	                   "|"	+ MemoryFont::#ID_NAME$	+
-	                   "|"	+ RTF::#ID_NAME$			+
-	                   "|"	+ GDIP::#ID_NAME$			+
-	                   "||Freeware & Opensource"		+
+	                   "||Includes:"	+
+	                   "|"	+ XorCrypt::#ID_NAME$+
+	                   "|"	+ Tools::#ID_NAME$	+
+	                   "|"	+ Font::#ID_NAME$		+
+	                   "|"	+ RTF::#ID_NAME$		+
+	                   "|"	+ GDIP::#ID_NAME$		+
+	                   "|"	+ IFF::#ID_NAME$		+
+	                   "||Freeware & Opensource"	+
 	                   "|https://codeberg.org/Testaware/XorEm.git",
 	                   "Back", 112)
 EndProcedure
@@ -922,7 +929,7 @@ Repeat
 	EndSelect
 ForEver
 
-MemoryFont::Free(#PB_All)
+Font::Free(#PB_All)
 
 End
 
